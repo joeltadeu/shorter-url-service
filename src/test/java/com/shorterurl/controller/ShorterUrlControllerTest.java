@@ -40,9 +40,20 @@ public class ShorterUrlControllerTest {
 	@Test
 	public void test_RedirectUrlEndpointFromService() throws Exception {
 		when(service.getOriginalURL("50328aa4")).thenReturn("http://www.google.com.br");
-		this.mockMvc.perform(get("/urls/50328aa4"))
+		this.mockMvc.perform(get("/v1/urls/50328aa4"))
 				.andDo(print())
-				.andExpect(status().is3xxRedirection());
+				.andExpect(status().isFound())
+				.andExpect(header().string("Location", "http://www.google.com.br"));
+	}
+
+	@Test
+	public void test_OnlyHttpUrlsAreAccepted() throws Exception {
+		for (String url : new String[] {"ftp://example.com/a", "file:///etc/passwd", "not a url", ""}) {
+			this.mockMvc.perform(post("/v1/urls")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"url\": \"" + url + "\"}"))
+					.andExpect(status().isBadRequest());
+		}
 	}
 
 	@Test
@@ -50,15 +61,15 @@ public class ShorterUrlControllerTest {
 		ShorterUrl shorterUrl = new ShorterUrl("50328aa4", "http://www.google.com.br");
 		when(service.shorterUrl("http://www.google.com.br")).thenReturn(shorterUrl);
 
-		this.mockMvc.perform(post("/urls")
+		this.mockMvc.perform(post("/v1/urls")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"url\": \"http://www.google.com.br\"}")
 						.accept(MediaType.APPLICATION_JSON))
 				.andDo(print())
 				.andExpect(status().isCreated())
-				.andExpect(header().string("Location", "http://localhost/urls/50328aa4"))
+				.andExpect(header().string("Location", "http://localhost/v1/urls/50328aa4"))
 				.andExpect(jsonPath("$.id").value("50328aa4"))
 				.andExpect(jsonPath("$.originalUrl").value("http://www.google.com.br"))
-				.andExpect(jsonPath("$.shortenedUrl").value("http://localhost/urls/50328aa4"));
+				.andExpect(jsonPath("$.shortenedUrl").value("http://localhost/v1/urls/50328aa4"));
 	}
 }

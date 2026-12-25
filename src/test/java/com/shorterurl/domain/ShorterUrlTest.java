@@ -1,7 +1,10 @@
 package com.shorterurl.domain;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.data.redis.core.RedisHash;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,8 +37,10 @@ public class ShorterUrlTest {
 	}
 	
 	@Test
-	public void test_TinyUrlMethod() {
+	public void test_RedisExpiryMatchesExpiredAt() {
 		ShorterUrl shorterUrl = new ShorterUrl("50328aa4", "http://www.google.com.br");
-		assertEquals("localhost:8080/url/50328aa4", shorterUrl.tinyUrl("localhost:8080/url"));
+		long ttl = ShorterUrl.class.getAnnotation(RedisHash.class).timeToLive();
+		assertEquals(Duration.ofDays(365).toSeconds(), ttl);
+		assertEquals(shorterUrl.getCreatedAt().plusSeconds(ttl), shorterUrl.getExpiredAt());
 	}
 }

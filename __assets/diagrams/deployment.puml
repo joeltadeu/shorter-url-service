@@ -1,0 +1,33 @@
+@startuml deployment
+title Docker Compose deployment
+
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+left to right direction
+
+node "Docker host" {
+    frame "shorterurl-network" {
+        artifact "shorterurl\n8081" as app
+        artifact "db (Redis)\n6379, localhost only" as db
+        artifact "redis-exporter\n9121" as exporter
+        artifact "cadvisor\n8088" as cadvisor
+        artifact "prometheus\n9090" as prometheus
+        artifact "loki\n3100" as loki
+        artifact "zipkin\n9411" as zipkin
+        artifact "grafana\n3000" as grafana
+    }
+    storage "redis-data\n(volume)" as data
+    folder "observability/\n(read from the project)" as config
+}
+
+app --> db : starts after it is healthy
+app --> loki
+app --> zipkin
+exporter --> db
+db --> data
+prometheus --> config
+grafana --> config
+grafana --> prometheus
+grafana --> loki
+grafana --> zipkin
+@enduml
