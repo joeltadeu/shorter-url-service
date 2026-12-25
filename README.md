@@ -12,8 +12,8 @@ The primary goal of this project is to study and understand how a URL shortener 
 
 Key Technical Features:
 
-- **Database**: Shortened URLs are persisted in [Redis](https://redis.io/docs/latest/), a fast in-memory key-value store. Each entry is stored with a one-year TTL, and the short ID is produced by an Adler-32 hash of the original URL using [Guava](https://github.com/google/guava).
-- **Observability**: Centralised logging with [Loki](https://grafana.com/docs/loki/latest/), metrics collection with [Prometheus](https://prometheus.io/), dashboards with [Grafana](https://grafana.com/docs/grafana/latest/), and container resource metrics via [cAdvisor](https://github.com/google/cadvisor).
+- **Database**: Shortened URLs are persisted in [Redis](https://redis.io/docs/latest/), a fast in-memory key-value store. Each entry expires after one year (365 days). The short ID is seven Base62 characters taken from a SHA-256 hash of the original URL. If another URL already uses that ID, the service tries the next one, so a link never changes its destination.
+- **Observability**: Centralised logging with [Loki](https://grafana.com/docs/loki/latest/), request tracing with [Zipkin](https://zipkin.io/), metrics collection with [Prometheus](https://prometheus.io/), dashboards with [Grafana](https://grafana.com/docs/grafana/latest/), and container resource metrics via [cAdvisor](https://github.com/google/cadvisor).
 - **API Documentation**: Interactive documentation is provided via [springdoc-openapi](https://springdoc.org/) (Swagger UI and Scalar UI).
 - **Containerisation**: The service is packaged as a [Distroless](https://github.com/GoogleContainerTools/distroless) container image for a minimal and secure runtime.
 
@@ -23,20 +23,39 @@ Key Technical Features:
 
 This section presents the **high-level architecture** of the system.
 
-![Alt text](__assets/shorterurl_architecture.png?raw=true "Shorter URL Service Architecture")
+![Components of the service and its observability stack](__assets/diagrams/architecture.svg)
+
+### Shortening a URL
+
+The ID comes from the URL itself, so the same URL always gets the same link. When two URLs would get the same ID, the second one gets the next candidate instead of replacing the first.
+
+![Sequence of a request to shorten a URL](__assets/diagrams/shorten-url.svg)
+
+### Opening a short link
+
+![Sequence of a request to open a short link](__assets/diagrams/redirect.svg)
+
+### Updating the diagrams
+
+The diagrams are written in [PlantUML](https://plantuml.com/), in `__assets/diagrams`. After changing a `.puml` file, render the SVG images again:
+
+```bash
+docker run --rm -v "$(pwd)/__assets/diagrams:/data" plantuml/plantuml:1.2026.10 -tsvg "/data/*.puml"
+```
 
 ---
 
 ## 🛠️ Technology Stack
 
 - **Language**: Java 25
-- **Framework**: Spring Boot 4.0.6
-- **Data**: Spring Data Redis
-- **Hash Generation**: Guava 33.6.0 (Adler-32)
+- **Framework**: Spring Boot 4.2.1
+- **Data**: Spring Data Redis, Redis 8.12
+- **ID Generation**: SHA-256 (JDK), Base62
 - **Validation**: Hibernate Validator, Bean Validation (Jakarta)
-- **API Documentation**: springdoc-openapi 3.0.1 (Swagger UI + Scalar UI)
+- **API Documentation**: springdoc-openapi 3.3.1 (Swagger UI + Scalar UI)
 - **Containerisation**: Docker, Docker Compose, Distroless base image
-- **Logging**: Loki, Loki4j Logback appender 1.5.2
+- **Logging**: Loki, Loki4j Logback appender 2.1.1
+- **Tracing**: Zipkin (Micrometer Tracing)
 - **Monitoring**: Prometheus, Grafana, cAdvisor
 - **Metrics**: Micrometer, micrometer-registry-prometheus
 
@@ -46,7 +65,7 @@ This section presents the **high-level architecture** of the system.
 
 ### Shorten a URL
 - **Endpoint:** `POST /v1/urls`
-- **Description:** Accepts a long URL in a JSON body, persists the mapping in Redis with a one-year TTL, and returns the shortened URL details.
+- **Description:** Accepts a long URL in a JSON body, persists the mapping in Redis with a one-year TTL, and returns the shortened URL details. Sending the same URL again returns the same ID and renews its expiry.
 - **Response:** `201 Created` with a JSON object and a `Location` header pointing to the redirect endpoint.
 
 Request Example:
@@ -61,17 +80,17 @@ curl --location 'http://localhost:8081/v1/urls' \
 Response Example:
 ```json
 {
-  "id": "tN72u2j",
+  "id": "32D5LUk",
   "originalUrl": "https://www.youtube.com/watch?v=MarSC2dFA9g",
-  "shortenedUrl": "http://localhost:8081/v1/urls/tN72u2j",
-  "expiresAt": "2027-05-29 14:30:00"
+  "shortenedUrl": "http://localhost:8081/v1/urls/32D5LUk",
+  "expiresAt": "2027-12-25 14:30:00"
 }
 ```
 
 | Status | Description |
 |--------|-------------|
 | `201 Created` | Shortened URL created — `Location` header contains the redirect URL |
-| `400 Bad Request` | URL is missing or invalid |
+| `400 Bad Request` | URL is missing, invalid, or not `http`/`https` |
 
 ---
 
@@ -82,13 +101,25 @@ Response Example:
 
 Request Example:
 ```bash
-curl -v 'http://localhost:8081/v1/urls/tN72u2j'
+curl -v 'http://localhost:8081/v1/urls/32D5LUk'
 ```
 
 | Status | Description |
 |--------|-------------|
 | `302 Found` | Redirect to the original URL |
-| `404 Not Found` | No URL found for the given short ID |
+| `404 Not Found` | The ID is unknown or has expired |
+
+### Errors
+
+Both endpoints return errors in the same format:
+
+```json
+{
+  "status": 404,
+  "msg": "URL not found for {id: 32D5LUk}",
+  "timestamp": "2026-12-25 14:30:00"
+}
+```
 
 ---
 
@@ -99,7 +130,9 @@ curl -v 'http://localhost:8081/v1/urls/tN72u2j'
 Once the service is running, you can access the interactive API documentation:
 
 - Swagger UI: http://localhost:8081/swagger-ui/index.html
-- Raw OpenAPI spec: http://localhost:8081/api-docs
+- Raw OpenAPI spec: http://localhost:8081/api-docs (JSON) and http://localhost:8081/api-docs.yaml (YAML)
+
+The spec is generated from the annotations in the controller and the DTOs, so it always matches the code. It covers every request, response, header, and error.
 
 ![Alt text](__assets/swagger.png?raw=true "Swagger UI")
 
@@ -107,14 +140,14 @@ Once the service is running, you can access the interactive API documentation:
 
 An alternative modern API UI is also available at:
 
-- http://localhost:8081/scalar-ui.html
+- http://localhost:8081/scalar
 
 ![Alt text](__assets/scalar_ui.png?raw=true "Scalar UI")
 
 ### Postman Collection
 
 A **Postman collection** is provided to test all APIs.
-- Location: `/documentation/postman/ShorterURL.postman_collection.json`
+- Location: `__assets/postman/ShorterURL.postman_collection.json`
 
 ---
 
@@ -124,7 +157,7 @@ All logs are shipped to a central **Loki** instance and visualised through **Gra
 
 ### Loki
 
-[Grafana Loki](https://grafana.com/docs/loki/latest/) is a horizontally scalable log aggregation system. Unlike traditional logging stacks, Loki indexes only the metadata labels attached to each log line (such as `app`, `level`, and `traceID`) rather than the full log content. This makes it lightweight and cost-effective while still enabling powerful label-based filtering in Grafana.
+[Grafana Loki](https://grafana.com/docs/loki/latest/) is a horizontally scalable log aggregation system. Unlike traditional logging stacks, Loki indexes only the metadata labels attached to each log line (such as `app`, `host`, and `level`) rather than the full log content. This makes it lightweight and cost-effective while still enabling powerful label-based filtering in Grafana.
 
 The service uses the `loki4j` Logback appender to push logs directly to Loki. The configuration is defined in `logback-spring.xml`:
 
@@ -132,55 +165,82 @@ The service uses the `loki4j` Logback appender to push logs directly to Loki. Th
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
 
-  <springProperty scope="context" name="appName" source="spring.application.name"/>
+    <springProperty scope="context" name="appName" source="spring.application.name"/>
 
-  <property name="LOG_PATTERN"
-            value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${appName},%X{traceId:-},%X{spanId:-}] [%thread] %logger{36} : %msg%n"/>
+    <!-- LOG PATTERN WITH TRACE + SPAN -->
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${appName},%X{traceId:-},%X{spanId:-}] [%thread] %logger{36} : %msg%n"/>
 
-  <appender name="SHORTERURL_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder>
-      <pattern>${LOG_PATTERN}</pattern>
-      <charset>UTF-8</charset>
-    </encoder>
-  </appender>
+    <appender name="SHORTERURL_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
 
-  <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
-    <http>
-      <url>http://loki:3100/loki/api/v1/push</url>
-    </http>
-    <format>
-      <label>
-        <pattern>app=${appName},host=${HOSTNAME},traceID=%X{traceId:-NONE},level=%level</pattern>
+    <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
+        <http>
+            <url>http://loki:3100/loki/api/v1/push</url>
+        </http>
+        <labels>
+            app=${appName}
+            host=${HOSTNAME}
+            level=%level
+        </labels>
+        <!-- one value per request: as a label it would create a Loki stream for each trace -->
+        <structuredMetadata>traceID=%X{traceId:-NONE}</structuredMetadata>
+        <message>
+            <pattern>${LOG_PATTERN}</pattern>
+        </message>
         <readMarkers>true</readMarkers>
-      </label>
-      <message>
-        <pattern>${LOG_PATTERN}</pattern>
-      </message>
-    </format>
-  </appender>
+    </appender>
 
-  <springProfile name="docker">
-    <root level="INFO">
-      <appender-ref ref="SHORTERURL_CONSOLE"/>
-      <appender-ref ref="LOKI"/>
-    </root>
-  </springProfile>
+    <springProfile name="docker">
+        <root level="INFO">
+            <appender-ref ref="SHORTERURL_CONSOLE"/>
+            <appender-ref ref="LOKI"/>
+        </root>
+    </springProfile>
 
-  <springProfile name="!docker">
-    <root level="INFO">
-      <appender-ref ref="SHORTERURL_CONSOLE"/>
-    </root>
-  </springProfile>
+    <springProfile name="!docker">
+        <root level="INFO">
+            <appender-ref ref="SHORTERURL_CONSOLE"/>
+        </root>
+    </springProfile>
 
 </configuration>
 ```
 
 The `docker` Spring profile activates the Loki appender. When running locally (without the `docker` profile), only the console appender is used.
 
+The trace ID is stored as structured metadata, not as a label: it is different for every request, and a label would create a new Loki stream each time. The appender sends logs in batches, so a new line can take up to a minute to appear in Grafana.
+
 - Loki is accessible at: **http://localhost:3100**
 - Logs are queried through the Grafana Explore view using LogQL.
 
 ![Alt text](__assets/loki.png?raw=true "Loki Log Explorer in Grafana")
+
+---
+
+## 🕵️ Distributed Tracing
+
+### Zipkin
+
+[Zipkin](https://zipkin.io/) records how long each request takes. Every request gets a **trace ID** and **span ID** through [Micrometer Tracing](https://docs.micrometer.io/tracing/reference/), and both are written in its log lines.
+
+All requests are sampled. Traces are only sent with the `docker` profile, in `application-docker.yaml`:
+
+```yaml
+management:
+  tracing:
+    export:
+      enabled: true
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
+```
+
+- Access Zipkin at: **http://localhost:9411**
+- In Grafana, open a log line and use its **TraceID** link to see the trace, or paste the ID into the **Trace ID** box of the *Logs, Traces & Metrics* dashboard.
 
 ---
 
@@ -225,7 +285,7 @@ Access Prometheus at **http://localhost:9090**
 
 ### Grafana
 
-**Grafana** is an open-source analytics and interactive visualisation platform. It connects to both Prometheus (for metrics) and Loki (for logs) to provide unified dashboards for the entire service — including HTTP traffic, JVM internals, Redis health, and live log streams.
+**Grafana** is an open-source analytics and interactive visualisation platform. It connects to Prometheus (for metrics), Loki (for logs), and Zipkin (for traces) to provide unified dashboards for the entire service — including HTTP traffic, JVM internals, Redis health, and live log streams.
 
 Two dashboards are provisioned automatically on startup:
 
@@ -244,7 +304,7 @@ Two dashboards are provisioned automatically on startup:
 
 [cAdvisor](https://github.com/google/cadvisor) (Container Advisor) analyses and exposes resource usage and performance data for running containers. It provides per-container CPU, memory, network, and filesystem metrics, which are scraped by Prometheus and displayed in Grafana.
 
-- Access: **http://localhost:8080**
+- Access: **http://localhost:8088**
 
 ![Alt text](__assets/cAdvisor.png?raw=true "cAdvisor Container Metrics")
 
@@ -252,17 +312,17 @@ Two dashboards are provisioned automatically on startup:
 
 ## 🧪 Tests
 
-The project includes unit tests covering the controller and service layers.
+The project includes unit tests for the controller, service, domain, and ID generator, and a test that starts the Spring context. None of them need Redis or Docker.
 
 ### 🧩 Unit tests
 
 Execute the unit tests using the command below:
 
 ```bash
-mvn test
+./mvnw test
 ```
 
-Tests use **Mockito** (`@ExtendWith(MockitoExtension.class)`) and **MockMvc** (`MockMvcBuilders.standaloneSetup(...)`) — no Spring context is loaded, keeping them fast and isolated.
+Tests use **Mockito** (`@ExtendWith(MockitoExtension.class)`) and **MockMvc** (`MockMvcBuilders.standaloneSetup(...)`). Only `ApplicationTests` loads the Spring context.
 
 ---
 
@@ -275,14 +335,15 @@ Tests use **Mockito** (`@ExtendWith(MockitoExtension.class)`) and **MockMvc** (`
 The `docker-compose.yml` at the root of the project defines and orchestrates the full system. It includes configuration for:
 
 - **shorterurl** — the Spring Boot application (port 8081)
-- **db** — Redis key-value store (port 6379)
+- **db** — Redis key-value store (port 6379, reachable only from this machine). Links are kept in the `redis-data` volume
 - **redis-exporter** — Prometheus exporter for Redis metrics (port 9121)
 - **prometheus** — Metrics scraping and storage (port 9090)
 - **grafana** — Dashboards and visualisation (port 3000)
 - **loki** — Centralised log aggregation (port 3100)
-- **cadvisor** — Container resource usage metrics (port 8080)
+- **zipkin** — Request tracing (port 9411)
+- **cadvisor** — Container resource usage metrics (port 8088)
 
-![Alt text](__assets/docker_compose.png?raw=true "Docker Compose Services")
+![Containers started by Docker Compose](__assets/diagrams/deployment.svg)
 
 Commands:
 
@@ -296,18 +357,21 @@ docker compose up -d --build
 # View logs for a specific service
 docker compose logs -f shorterurl
 
-# Stop and remove containers
+# Stop and remove containers (shortened links are kept)
 docker compose down
+
+# Stop and also delete all shortened links
+docker compose down -v
 ```
 
 ---
 
 ## 🔨 Build Project & Running Locally
 
-To build the project using Maven:
+Building outside Docker needs a **JDK 25**. The Maven Wrapper downloads Maven itself (on Windows, use `mvnw.cmd`):
 
 ```bash
-mvn clean package
+./mvnw clean package
 ```
 
 ### Running Locally
@@ -315,23 +379,30 @@ mvn clean package
 Before starting the application, make sure Redis is running. You can spin up a standalone instance with:
 
 ```bash
-docker run --name redis -p 6379:6379 -d redis:alpine
+docker run --name redis -p 6379:6379 -d redis:8.12.2-alpine
 ```
 
 Then start the application with the `local` profile (connects to `localhost:6379`):
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 ### Running as a Container
 
-The service includes a **Dockerfile** to build a lightweight, secure container image using [Distroless](https://github.com/GoogleContainerTools/distroless). The Distroless image contains only the JRE and the application itself — no shell, no package manager, and a significantly smaller attack surface.
+The service includes a **Dockerfile** to build a lightweight, secure container image using [Distroless](https://github.com/GoogleContainerTools/distroless). The Distroless image contains only the JRE and the application itself — no shell, no package manager, and a significantly smaller attack surface. The jar is built inside the image, so neither Java nor Maven is needed on your machine, and the service runs as a non-root user.
 
 ```dockerfile
-FROM gcr.io/distroless/java25-debian13
+FROM maven:3.9-eclipse-temurin-25 AS build
+WORKDIR /build
+COPY pom.xml .
+COPY src src
+# Tests run in the normal Maven build, not on every image build
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package -DskipTests
 
-COPY target/shorter-url-service.jar app.jar
+FROM gcr.io/distroless/java25-debian13:nonroot
+
+COPY --from=build /build/target/shorter-url-service.jar /app.jar
 
 EXPOSE 8081
 
@@ -346,13 +417,13 @@ Build and run the container image:
 # Build the image
 docker build -t shorterurl-service .
 
-# Run the container (requires Redis to be running and reachable)
-docker run -e SPRING_PROFILES_ACTIVE=docker -p 8081:8081 shorterurl-service
+# Run the container against the Redis started above
+docker run -e SPRING_PROFILES_ACTIVE=local -e SPRING_DATA_REDIS_HOST=host.docker.internal -p 8081:8081 shorterurl-service
 ```
 
 ### Running with Docker Compose
 
-Start the full stack (application, Redis, Redis Exporter, Prometheus, Grafana, Loki, cAdvisor):
+Start the full stack (application, Redis, Redis Exporter, Prometheus, Grafana, Loki, Zipkin, cAdvisor):
 
 ```bash
 docker compose up -d
@@ -366,6 +437,6 @@ docker compose down
 
 ## 📄 License
 
-This project is licensed under the Apache License 2.0 - see the [LICENSE](https://www.apache.org/licenses/LICENSE-2.0) file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ---

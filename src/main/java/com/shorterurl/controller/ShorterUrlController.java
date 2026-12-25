@@ -28,6 +28,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.view.RedirectView;
 
+/**
+ * REST endpoints to shorten a URL and to open a short link.
+ *
+ * <p>Errors are turned into responses by {@link
+ * com.shorterurl.service.exception.handler.ResourceExceptionHandler}.
+ */
 @RestController
 @RequestMapping("/v1/urls")
 @Tag(name = "Shorter URL", description = "Operations for generating and resolving shortened URLs")
@@ -41,11 +47,18 @@ public class ShorterUrlController {
     this.service = service;
   }
 
+  /**
+   * Shortens a URL.
+   *
+   * @param request the URL to shorten
+   * @param httpRequest used to build the short link from the address the client called
+   * @return 201 with the short link in the body and in the Location header
+   */
   @Operation(
       summary = "Shorten a URL",
       description =
-          "Accepts a long URL and returns a shortened alias. "
-              + "The mapping is persisted in Redis with a one-year TTL.")
+          "Accepts an http or https URL and returns a short link that works for 365 days. "
+              + "Sending the same URL again returns the same ID and renews its expiry.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "201",
@@ -54,14 +67,14 @@ public class ShorterUrlController {
             @Header(
                 name = "Location",
                 description = "Redirect URL of the created shortened resource",
-                schema = @Schema(type = "string", example = "http://localhost:8081/urls/tN72u2j")),
+                schema = @Schema(type = "string", example = "http://localhost:8081/v1/urls/32D5LUk")),
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ShorterUrlResponse.class))),
     @ApiResponse(
         responseCode = "400",
-        description = "The provided URL is missing or invalid",
+        description = "The URL is missing, invalid, or not http/https",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -92,15 +105,33 @@ public class ShorterUrlController {
     return ResponseEntity.created(location).body(response);
   }
 
+  /**
+   * Redirects a short link to its original URL.
+   *
+   * @param id the ID of the short link
+   * @return a 302 redirect to the original URL
+   */
   @Operation(
       summary = "Redirect to original URL",
       description =
-          "Resolves the short URL hash ID and issues an HTTP 302 redirect to the original long URL.")
+          "Looks up the ID and answers with an HTTP 302 redirect to the original URL. "
+              + "Swagger UI and Scalar follow the redirect, so open the link in a browser to try it.")
   @ApiResponses({
-    @ApiResponse(responseCode = "302", description = "Redirect to the original URL"),
+    @ApiResponse(
+        responseCode = "302",
+        description = "Redirect to the original URL",
+        headers =
+            @Header(
+                name = "Location",
+                description = "The original URL",
+                schema =
+                    @Schema(
+                        type = "string",
+                        example = "https://www.youtube.com/watch?v=MarSC2dFA9g")),
+        content = @Content),
     @ApiResponse(
         responseCode = "404",
-        description = "No URL found for the given short ID",
+        description = "The ID is unknown or has expired",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -110,7 +141,7 @@ public class ShorterUrlController {
   public RedirectView redirect(
       @Parameter(
               description = "The hash ID of the shortened URL",
-              example = "tN72u2j",
+              example = "32D5LUk",
               required = true)
           @PathVariable
           String id) {

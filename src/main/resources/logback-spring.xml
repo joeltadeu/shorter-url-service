@@ -18,15 +18,17 @@
         <http>
             <url>http://loki:3100/loki/api/v1/push</url>
         </http>
-        <format>
-            <label>
-                <pattern>app=${appName},host=${HOSTNAME},traceID=%X{traceId:-NONE},level=%level</pattern>
-                <readMarkers>true</readMarkers>
-            </label>
-            <message>
-                <pattern>${LOG_PATTERN}</pattern>
-            </message>
-        </format>
+        <labels>
+            app=${appName}
+            host=${HOSTNAME}
+            level=%level
+        </labels>
+        <!-- one value per request: as a label it would create a Loki stream for each trace -->
+        <structuredMetadata>traceID=%X{traceId:-NONE}</structuredMetadata>
+        <message>
+            <pattern>${LOG_PATTERN}</pattern>
+        </message>
+        <readMarkers>true</readMarkers>
     </appender>
 
     <springProfile name="docker">

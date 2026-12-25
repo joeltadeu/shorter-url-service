@@ -4,6 +4,9 @@ spring:
 
 server:
   port: 8081
+  tomcat:
+    mbeanregistry:
+      enabled: true
 
 logging:
   pattern:
@@ -29,6 +32,12 @@ management:
         http.server.requests: 0.5, 0.9, 0.95, 0.99, 0.999
       service-level-objectives:
         http.server.requests: 500ms, 2000ms
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      # traces are only sent in the docker profile, where Zipkin runs
+      enabled: false
 
 springdoc:
   api-docs:
@@ -36,7 +45,6 @@ springdoc:
     groups:
       enabled: true
   swagger-ui:
-    path: /swagger-ui/index.html
     operations-sorter: method
     tags-sorter: alpha
     disable-swagger-default-url: true
