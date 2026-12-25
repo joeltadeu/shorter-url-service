@@ -1,0 +1,25 @@
+@startuml redirect
+title Open a short link: GET /v1/urls/{id}
+
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+
+actor Client
+participant ShorterUrlController as Controller
+participant ShorterUrlService as Service
+participant ResourceExceptionHandler as Handler
+database Redis
+
+Client -> Controller : GET /v1/urls/{id}
+Controller -> Service : getOriginalURL(id)
+Service -> Redis : find ShorterUrl:{id}
+alt entry exists
+    Redis --> Service : entry
+    Service --> Controller : original URL
+    Controller --> Client : 302 Found\nLocation: original URL
+else unknown or expired ID
+    Redis --> Service : nothing
+    Service --> Handler : ObjectNotFoundException
+    Handler --> Client : 404 Not Found
+end
+@enduml

@@ -1,0 +1,28 @@
+@startuml shorten-url
+title Shorten a URL: POST /v1/urls
+
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+
+actor Client
+participant ShorterUrlController as Controller
+participant ShorterUrlService as Service
+participant HashIdGenerator as Generator
+database Redis
+
+Client -> Controller : POST /v1/urls {"url": "https://..."}
+alt URL is blank, malformed, or not http/https
+    Controller --> Client : 400 Bad Request
+else URL is valid
+    Controller -> Service : shorterUrl(url)
+    loop attempt = 0, 1, 2... until the ID is free or already belongs to this URL
+        Service -> Generator : generate(url, attempt)
+        Generator --> Service : 7-character ID
+        Service -> Redis : find ShorterUrl:{id}
+        Redis --> Service : entry or nothing
+    end
+    Service -> Redis : save ShorterUrl:{id}, expires in 365 days
+    Service --> Controller : ShorterUrl
+    Controller --> Client : 201 Created\nLocation: /v1/urls/{id}
+end
+@enduml

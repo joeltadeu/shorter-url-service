@@ -5,10 +5,11 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** General information shown in the OpenAPI document, Swagger UI and Scalar. */
 @Configuration
 public class OpenApiConfig {
   @Bean
-  public OpenAPI testModuleOpenAPI() {
+  public OpenAPI shorterUrlOpenAPI() {
     return new OpenAPI()
         .info(
             new io.swagger.v3.oas.models.info.Info()
@@ -18,7 +19,7 @@ public class OpenApiConfig {
                     """
                     URL Shortener Service API that converts long URLs into compact, shareable short links.
                     This service receives a valid URL and generates a unique shortened URL that can be easily distributed, stored, and accessed.
-                    It also handles redirection from the shortened URL back to the original destination, providing a simple and efficient way to manage links.                                                                                                                                                                                                  This service receives a valid URL and generates a unique shortened URL that can be easily distributed, stored, and accessed. It also handles redirection from the shortened URL back to the original destination, providing a simple and efficient way to manage links.
+                    It also handles redirection from the shortened URL back to the original destination, providing a simple and efficient way to manage links.
                     """)
                 .contact(
                     new io.swagger.v3.oas.models.info.Contact()

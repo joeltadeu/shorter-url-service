@@ -9,23 +9,36 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
     depends_on:
-      - db
-      - loki
+      db:
+        condition: service_healthy
+      loki:
+        condition: service_started
+      zipkin:
+        condition: service_started
     networks:
       - shorterurl-network
 
   # ── Database ────────────────────────────────────────────────────────────────
 
   db:
-    image: "redis:alpine"
+    image: redis:8.12.2-alpine
     hostname: redis
+    # Redis has no password here, so only this machine may reach the published port
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks:
       - shorterurl-network
 
   redis-exporter:
-    image: oliver006/redis_exporter:latest
+    image: oliver006/redis_exporter:v1.100.0
     container_name: redis-exporter
     ports:
       - "9121:9121"
@@ -39,7 +52,7 @@ services:
   # ── Observability ────────────────────────────────────────────────────────────
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     ports:
       - "9090:9090"
@@ -51,10 +64,10 @@ services:
       - shorterurl-network
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    image: ghcr.io/google/cadvisor:0.61.0
     container_name: cadvisor
     ports:
-      - "8080:8080"
+      - "8088:8080"
     privileged: true
     devices:
       - /dev/kmsg
@@ -65,13 +78,11 @@ services:
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
     restart: unless-stopped
-    expose:
-      - 8080
     networks:
       - shorterurl-network
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.1
     container_name: grafana
     ports:
       - "3000:3000"
@@ -85,17 +96,29 @@ services:
     depends_on:
       - prometheus
       - loki
+      - zipkin
     networks:
       - shorterurl-network
 
   loki:
-    image: grafana/loki:latest
+    image: grafana/loki:3.7.11
     container_name: loki
     ports:
       - "3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
     networks:
       - shorterurl-network
+
+  zipkin:
+    image: openzipkin/zipkin:3.6.1
+    container_name: zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - shorterurl-network
+
+volumes:
+  redis-data:
 
 networks:
   shorterurl-network:

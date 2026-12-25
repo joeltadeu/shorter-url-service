@@ -1,48 +1,40 @@
 package com.shorterurl.domain;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.redis.core.RedisHash;
 
-@RedisHash("ShorterUrl")
-@Schema(description = "Represents data from URL registered in database with a generated short ID")
+/** A short link as stored in Redis, which deletes it after {@link #TTL_SECONDS}. */
+@RedisHash(value = "ShorterUrl", timeToLive = ShorterUrl.TTL_SECONDS)
 public class ShorterUrl implements Serializable {
+
+  /** How long a link works: 365 days. */
+  static final long TTL_SECONDS = 365L * 24 * 60 * 60;
 
   @Serial private static final long serialVersionUID = -6572972326868097075L;
 
   @Id
-  @Schema(
-      description = "Id of the short URL",
-      example = "7uHb82q",
-      requiredMode = Schema.RequiredMode.REQUIRED)
   private String id;
 
-  @Schema(
-      description = "Original URL",
-      example = "https://www.google.com",
-      requiredMode = Schema.RequiredMode.REQUIRED)
   private String url;
 
-  @Schema(
-      description = "URL creation date",
-      example = "2019-10-20 18:45:12",
-      requiredMode = Schema.RequiredMode.REQUIRED)
   private LocalDateTime createdAt;
 
-  @Schema(
-      description = "URL expiration date",
-      example = "2020-10-20 18:45:12",
-      requiredMode = Schema.RequiredMode.REQUIRED)
   private LocalDateTime expiredAt;
 
+  /**
+   * Creates a short link that expires 365 days from now.
+   *
+   * @param id the ID of the short link
+   * @param url the URL the link opens
+   */
   public ShorterUrl(String id, String url) {
     this.id = id;
     this.url = url;
     this.createdAt = LocalDateTime.now();
-    this.expiredAt = LocalDateTime.now().plusYears(1);
+    this.expiredAt = createdAt.plusSeconds(TTL_SECONDS);
   }
 
   public String getId() {
@@ -59,10 +51,6 @@ public class ShorterUrl implements Serializable {
 
   public LocalDateTime getExpiredAt() {
     return expiredAt;
-  }
-
-  public String tinyUrl(String localUrl) {
-    return localUrl.concat("/").concat(id);
   }
 
   @Override
