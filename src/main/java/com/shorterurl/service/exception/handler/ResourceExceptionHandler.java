@@ -11,9 +11,11 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
+/** Turns exceptions into {@link StandardError} responses. */
 @ControllerAdvice
 public class ResourceExceptionHandler {
 
+	/** Answers 404 when the short link does not exist. */
 	@ExceptionHandler(ObjectNotFoundException.class)
 	public ResponseEntity<StandardError> objectNotFound(
 			ObjectNotFoundException e, HttpServletRequest request) {
@@ -23,6 +25,7 @@ public class ResourceExceptionHandler {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(err);
 	}
 
+	/** Answers 400 with the reason each field was rejected. */
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<StandardError> methodArgumentNotValid(
 			MethodArgumentNotValidException e, HttpServletRequest request) {
@@ -36,6 +39,7 @@ public class ResourceExceptionHandler {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
 	}
 
+	/** Answers 400 when the body is missing or is not valid JSON. */
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<StandardError> httpMessageNotReadable(
 			HttpMessageNotReadableException e, HttpServletRequest request) {

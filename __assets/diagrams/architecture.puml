@@ -1,0 +1,52 @@
+@startuml architecture
+title Shorter URL Service: components
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam component {
+    BackgroundColor #D6EAF8
+    BorderColor #2E86C1
+}
+skinparam database {
+    BackgroundColor #D5F5E3
+    BorderColor #1E8449
+}
+
+actor Client as client
+
+package "Shorter URL Service  :8081" {
+    component "ShorterUrlController\n/v1/urls" as controller
+    component "ShorterUrlService" as service
+    component "HashIdGenerator\n(SHA-256, Base62)" as generator
+    component "ShorterUrlRepository" as repository
+}
+
+database "Redis  :6379" as redis
+
+package "Observability" {
+    component "Redis exporter  :9121" as exporter
+    component "cAdvisor  :8088" as cadvisor
+    component "Loki  :3100" as loki
+    component "Prometheus  :9090" as prometheus
+    component "Zipkin  :9411" as zipkin
+    component "Grafana  :3000" as grafana
+}
+
+client --> controller : POST /v1/urls\nGET /v1/urls/{id}
+controller --> service
+service -left-> generator : generate(url, attempt)
+service --> repository : findById / save
+repository --> redis : hash with a 365-day expiry
+
+service ..> loki : logs
+service ..> zipkin : traces
+prometheus ..> service : scrapes\n/actuator/prometheus
+prometheus ..> exporter : scrapes
+prometheus ..> cadvisor : scrapes
+exporter ..> redis : reads stats
+
+grafana --> loki : queries
+grafana --> prometheus : queries
+grafana --> zipkin : queries
+@enduml

@@ -33,13 +33,31 @@ public class ShorterUrlServiceTest {
 	@Test
 	public void test_saveUrlAndReturnShorterUrl() {
 		ShorterUrl shorterUrl = new ShorterUrl("50328aa4", "http://www.google.com.br");
-		when(generator.generate("http://www.google.com.br")).thenReturn("50328aa4");
+		when(generator.generate("http://www.google.com.br", 0)).thenReturn("50328aa4");
 		when(repository.save(shorterUrl)).thenReturn(shorterUrl);
 
 		ShorterUrl result = service.shorterUrl("http://www.google.com.br");
 
 		assertEquals("50328aa4", result.getId());
 		assertEquals("http://www.google.com.br", result.getUrl());
+	}
+
+	@Test
+	public void test_urlWithAnIdUsedByAnotherUrlGetsTheNextId() {
+		when(generator.generate("http://b.com", 0)).thenReturn("aaaaaaa");
+		when(generator.generate("http://b.com", 1)).thenReturn("bbbbbbb");
+		when(repository.findById("aaaaaaa")).thenReturn(Optional.of(new ShorterUrl("aaaaaaa", "http://a.com")));
+		when(repository.findById("bbbbbbb")).thenReturn(Optional.empty());
+
+		assertEquals("bbbbbbb", service.shorterUrl("http://b.com").getId());
+	}
+
+	@Test
+	public void test_sameUrlKeepsItsId() {
+		when(generator.generate("http://a.com", 0)).thenReturn("aaaaaaa");
+		when(repository.findById("aaaaaaa")).thenReturn(Optional.of(new ShorterUrl("aaaaaaa", "http://a.com")));
+
+		assertEquals("aaaaaaa", service.shorterUrl("http://a.com").getId());
 	}
 
 	@Test

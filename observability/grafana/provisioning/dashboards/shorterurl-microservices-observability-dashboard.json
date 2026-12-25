@@ -1434,7 +1434,7 @@
       },
       "id": 30,
       "panels": [],
-      "title": "JVM â€” Memory",
+      "title": "JVM — Memory",
       "type": "row"
     },
     {
@@ -1765,7 +1765,7 @@
       },
       "id": 40,
       "panels": [],
-      "title": "JVM â€” CPU & Threads",
+      "title": "JVM — CPU & Threads",
       "type": "row"
     },
     {
@@ -2339,7 +2339,7 @@
       },
       "id": 50,
       "panels": [],
-      "title": "JVM â€” Garbage Collection",
+      "title": "JVM — Garbage Collection",
       "type": "row"
     },
     {
