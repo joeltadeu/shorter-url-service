@@ -23,25 +23,21 @@ Key Technical Features:
 
 This section presents the **high-level architecture** of the system.
 
-![Components of the service and its observability stack](__assets/diagrams/architecture.svg)
+![Components of the service and its observability stack](__assets/images/architecture.png)
 
 ### Shortening a URL
 
 The ID comes from the URL itself, so the same URL always gets the same link. When two URLs would get the same ID, the second one gets the next candidate instead of replacing the first.
 
-![Sequence of a request to shorten a URL](__assets/diagrams/shorten-url.svg)
+![Sequence of a request to shorten a URL](__assets/images/shorten-url.png)
 
 ### Opening a short link
 
-![Sequence of a request to open a short link](__assets/diagrams/redirect.svg)
+![Sequence of a request to open a short link](__assets/images/redirect.png)
 
 ### Updating the diagrams
 
-The diagrams are written in [PlantUML](https://plantuml.com/), in `__assets/diagrams`. After changing a `.puml` file, render the SVG images again:
-
-```bash
-docker run --rm -v "$(pwd)/__assets/diagrams:/data" plantuml/plantuml:1.2026.10 -tsvg "/data/*.puml"
-```
+Every diagram on this page can be edited with [draw.io](https://app.diagrams.net): open the files in [__assets/diagrams](__assets/diagrams), then export the PNG again to [__assets/images](__assets/images).
 
 ---
 
@@ -343,7 +339,7 @@ The `docker-compose.yml` at the root of the project defines and orchestrates the
 - **zipkin** — Request tracing (port 9411)
 - **cadvisor** — Container resource usage metrics (port 8088)
 
-![Containers started by Docker Compose](__assets/diagrams/deployment.svg)
+![Containers started by Docker Compose](__assets/images/deployment.png)
 
 Commands:
 
