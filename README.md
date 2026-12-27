@@ -57,10 +57,17 @@ Every diagram on this page can be edited with [draw.io](https://app.diagrams.net
 
 ---
 
-## 📚 API Endpoints
+## 📚 API List
+
+All addresses start with http://localhost:8081.
+
+| Method | Endpoint | Description |
+|:---:|---|---|
+| ![POST](https://img.shields.io/badge/POST-green) | `/v1/urls` | Shorten a URL |
+| ![GET](https://img.shields.io/badge/GET-blue) | `/v1/urls/{id}` | Redirect to the original URL |
 
 ### Shorten a URL
-- **Endpoint:** `POST /v1/urls`
+- **Endpoint:** ![POST](https://img.shields.io/badge/POST-green) `/v1/urls`
 - **Description:** Accepts a long URL in a JSON body, persists the mapping in Redis with a one-year TTL, and returns the shortened URL details. Sending the same URL again returns the same ID and renews its expiry.
 - **Response:** `201 Created` with a JSON object and a `Location` header pointing to the redirect endpoint.
 
@@ -91,7 +98,7 @@ Response Example:
 ---
 
 ### Redirect to Original URL
-- **Endpoint:** `GET /v1/urls/{id}`
+- **Endpoint:** ![GET](https://img.shields.io/badge/GET-blue) `/v1/urls/{id}`
 - **Description:** Resolves the short URL hash ID and issues an HTTP 302 redirect to the original long URL.
 - **Response:** `302 Found` with a `Location` header pointing to the original URL.
 
